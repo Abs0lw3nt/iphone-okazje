@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Okazje" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'" />
+  <title>iPhone Okazje</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <nav class="nav" id="nav">
+      <div class="nav-brand"><span class="logo-mark"></span><span>Okazje</span></div>
+      <button data-view="deals" class="active"><svg viewBox="0 0 24 24"><path d="M12 2c1 3 4 4.5 4 8.5A4 4 0 0 1 12 15a4 4 0 0 1-4-4.5c0-1.6.6-2.7 1.4-3.6C9.6 9 11 9.5 11 9.5 10.6 6.6 11 4 12 2Zm-5 9.2C5.8 12.5 5 14.3 5 16a7 7 0 0 0 14 0c0-1.2-.3-2.3-.9-3.3" /></svg><span>Okazje</span><i class="nbadge" id="nbDeals"></i></button>
+      <button data-view="market"><svg viewBox="0 0 24 24"><path d="M4 19V9m5 10V5m5 14v-7m5 7V8" /></svg><span>Rynek</span></button>
+      <button data-view="favs"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-9-9a5 5 0 0 1 9-4 5 5 0 0 1 9 4c-2 4.6-9 9-9 9Z" /></svg><span>Ulubione</span><i class="nbadge" id="nbFavs"></i></button>
+      <button data-view="settings"><svg viewBox="0 0 24 24"><path d="M4 7h10m4 0h2M4 17h2m4 0h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></svg><span>Ustawienia</span></button>
+      <div class="nav-status" id="navStatus"></div>
+    </nav>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="topbar-row">
+          <div class="brand-m"><span class="logo-mark"></span><b id="viewTitle">Okazje</b></div>
+          <div class="statusline" id="statusLine"></div>
+          <button class="icon-btn" id="btnRefresh" title="Odśwież teraz" aria-label="Odśwież"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" /></svg></button>
+        </div>
+        <div class="progress"><i id="progressBar"></i></div>
+      </header>
+
+      <section class="view active" id="view-deals">
+        <div class="searchbar">
+          <label class="budget">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
+            <input id="budget" type="number" inputmode="numeric" min="0" step="50" placeholder="Do ilu zł szukasz?" />
+            <span class="suffix">zł</span>
+          </label>
+          <button class="icon-btn filter-btn" id="btnFilters" aria-label="Filtry"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4" /></svg><i class="dot" id="filterDot"></i></button>
+        </div>
+        <div class="chips" id="sortChips">
+          <button data-sort="new" class="chip">🆕 Najnowsze</button>
+          <button data-sort="profit" class="chip">💰 Największy zarobek</button>
+          <button data-sort="score" class="chip">⭐ Najlepsza ocena</button>
+          <button data-sort="price" class="chip">⬇ Najtańsze</button>
+        </div>
+        <div class="chips" id="kindChips"></div>
+        <div class="listhead"><span id="listInfo"></span></div>
+        <div class="grid" id="grid"></div>
+        <div class="more hidden" id="more"><button class="btn ghost" id="btnMore">Pokaż więcej</button></div>
+      </section>
+
+      <section class="view" id="view-market">
+        <div class="searchbar"><label class="budget"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg><input id="mSearch" type="search" placeholder="Szukaj modelu, np. 13 Pro" /></label></div>
+        <div class="chips"><button class="chip active" id="mUsed">Używane</button><button class="chip" id="mNew">Nowe</button></div>
+        <p class="hint">Realna cena = za tyle telefony faktycznie schodzą. Popyt = jaka część ogłoszeń znika i jak szybko. Trend = zmiana ceny przez 30 dni.</p>
+        <div id="marketList" class="mlist"></div>
+      </section>
+
+      <section class="view" id="view-favs">
+        <div class="grid" id="favGrid"></div>
+      </section>
+
+      <section class="view" id="view-settings">
+        <div id="settingsBox" class="settings"></div>
+      </section>
+    </div>
+  </div>
+
+  <div class="sheet-backdrop hidden" id="backdrop"></div>
+  <aside class="sheet hidden" id="sheet" role="dialog" aria-modal="true"></aside>
+  <div class="sheet hidden small" id="filterSheet" role="dialog" aria-modal="true"></div>
+  <div class="login hidden" id="login">
+    <form class="login-card" id="loginForm">
+      <span class="logo-mark big"></span>
+      <h1>iPhone Okazje</h1>
+      <p>Wpisz hasło do swojej aplikacji</p>
+      <input type="password" id="loginPass" autocomplete="current-password" placeholder="Hasło" />
+      <button class="btn primary" type="submit">Wejdź</button>
+      <small id="loginErr"></small>
+    </form>
+  </div>
+  <div class="toast hidden" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

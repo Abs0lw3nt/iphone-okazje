@@ -1,0 +1,43 @@
+// Narzędzie deweloperskie: zrzuty ekranu (SHOT=folder). Nie wpływa na normalne działanie.
+const fs = require('fs');
+const path = require('path');
+module.exports = (win, app) => {
+  const dir = process.env.SHOT;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const snap = async (name) => fs.writeFileSync(path.join(dir, name + '.png'), (await win.webContents.capturePage()).toPNG());
+  const js = (code) => win.webContents.executeJavaScript(code).catch((e) => console.log('JS', e.message));
+  win.webContents.once('did-finish-load', async () => {
+    await wait(Number(process.env.SHOT_DELAY || 20000));
+    win.setSize(1440, 940);
+    await wait(800);
+    await snap('desktop');
+    await js("document.querySelector('.card') && document.querySelector('.card').click()");
+    await wait(2500);
+    await snap('desktop-detail');
+    await js("document.querySelector('[data-act=close]') && document.querySelector('[data-act=close]').click()");
+    await js("document.querySelector('[data-view=market]').click()");
+    await wait(800);
+    await snap('desktop-market');
+    win.setMinimumSize(300, 400);
+    win.setSize(400, 860);
+    await js("document.querySelector('[data-view=deals]').click()");
+    await wait(1200);
+    await snap('mobile');
+    await js("document.querySelector('.card') && document.querySelector('.card').click()");
+    await wait(2500);
+    await snap('mobile-detail');
+    await js("document.querySelector('#sheet').scrollTop = 700");
+    await wait(600);
+    await snap('mobile-detail2');
+    await js("document.querySelector('[data-act=close]').click(); document.querySelector('#btnFilters').click()");
+    await wait(800);
+    await snap('mobile-filters');
+    await js("document.querySelector('[data-act=close]').click(); document.querySelector('[data-view=settings]').click()");
+    await wait(800);
+    await snap('mobile-settings');
+    await js("document.querySelector('[data-view=market]').click()");
+    await wait(800);
+    await snap('mobile-market');
+    app.quit();
+  });
+};

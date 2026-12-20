@@ -1,0 +1,20 @@
+# Konfiguracja Replit — serwer WWW aplikacji (bez Electrona)
+run = "node server.js"
+modules = ["nodejs-20"]
+entrypoint = "server.js"
+
+[nix]
+channel = "stable-24_05"
+
+[env]
+PORT = "8080"
+DATA_DIR = "/tmp/iphone-okazje"
+
+[[ports]]
+localPort = 8080
+externalPort = 80
+
+[deployment]
+deploymentTarget = "vm"
+build = ["npm", "install", "--omit=dev"]
+run = ["node", "server.js"]
