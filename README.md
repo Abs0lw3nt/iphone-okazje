@@ -8,19 +8,14 @@ Działa na komputerze (aplikacja) i na telefonie (strona WWW / aplikacja PWA). W
 Dwuklik `Uruchom.bat` (albo `npm start`).
 Tylko w wersji na komputer możesz zalogować się do OLX/Vinted (Ustawienia → Konta). Wtedy **💸 Zaproponuj** / **✉ Napisz** otwiera ogłoszenie na Twoim koncie z wpisaną kwotą i tekstem. Wysyłasz jednym kliknięciem.
 
-## Telefon: hosting WWW
-Potrzebny jest hosting z **Node.js 20+**: VPS (np. mikr.us, Hetzner, OVH), Railway, Render albo Fly.io.
-Zwykły hosting „na PHP” nie wystarczy, bo aplikacja sama przegląda OLX i Vinted przeglądarką w tle.
+## Telefon: serwer 24/7 (VPS z Ubuntu 24.04)
+Na świeżym serwerze, jako root, jedno polecenie:
 
 ```bash
-npm install --omit=dev
-npm install playwright
-npx playwright install --with-deps chromium
-APP_PASSWORD=twoje_haslo PORT=8080 node server.js
+curl -fsSL https://raw.githubusercontent.com/Abs0lw3nt/iphone-okazje/main/deploy/setup.sh | bash
 ```
-- `APP_PASSWORD` jest **wymagane**, inaczej każdy z linkiem zobaczy Twoją aplikację.
-- `DATA_DIR` (opcjonalnie) to folder na dane (domyślnie `./data`).
-- Wystaw serwer pod HTTPS (np. Caddy / nginx + Let's Encrypt). Bez HTTPS telefon nie zainstaluje aplikacji.
+Skrypt instaluje Node, Chromium, usługę działającą 24/7, darmowe HTTPS (`https://<IP>.sslip.io`) i generuje hasło.
+Na końcu wypisuje link i hasło. Aktualizacja = ponowne uruchomienie skryptu.
 
 Na telefonie otwórz adres strony, a potem:
 - **Android (Chrome):** menu → *Zainstaluj aplikację*.

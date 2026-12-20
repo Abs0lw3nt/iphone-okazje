@@ -18,7 +18,7 @@ const MIME = {
   '.ico': 'image/x-icon',
 };
 
-function createServer({ engine, password = '', staticDir = path.join(__dirname, 'web'), desktop = false }) {
+function createServer({ engine, password = '', staticDir = path.join(__dirname, 'web'), desktop = false, corsOrigins = [] }) {
   const secret = password ? crypto.createHash('sha256').update('iphone-okazje:' + password).digest('hex') : null;
   const clients = new Set();
 
@@ -100,6 +100,16 @@ function createServer({ engine, password = '', staticDir = path.join(__dirname, 
     const url = new URL(req.url, 'http://x');
     const p = url.pathname;
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    // aplikacja z GitHub Pages łączy się tu przez tunel — zezwól tylko tej domenie
+    const origin = req.headers.origin;
+    if (origin && corsOrigins.includes(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Max-Age', '86400');
+    }
+    if (req.method === 'OPTIONS') return res.writeHead(204).end();
     if (!p.startsWith('/api/')) return serveStatic(req, res, p);
 
     if (p === '/api/hello') return send(req, res, 200, { needPassword: !!secret, desktop });
