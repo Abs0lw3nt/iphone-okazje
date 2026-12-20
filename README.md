@@ -1,3 +1,13 @@
+---
+title: iPhone Okazje
+emoji: 📱
+colorFrom: purple
+colorTo: green
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # iPhone Okazje — OLX + Vinted
 
 Wyszukiwarka okazji na iPhone'y (od 8 / SE / X / XR wzwyż — bez bardzo starych typu 6/7).
