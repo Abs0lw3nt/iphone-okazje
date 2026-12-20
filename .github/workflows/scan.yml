@@ -50,7 +50,7 @@ jobs:
       - name: Skanuj
         env:
           DATA_DIR: .data
-          PAGES_URL: https://abs0lw3nt.github.io/iphone-okazje/
+          PAGES_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
           SCAN_KIND: ${{ github.event.inputs.kind }}
         run: |
           export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || true)"
