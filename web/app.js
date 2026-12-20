@@ -46,9 +46,86 @@ function toast(msg, ms = 2800) {
 }
 
 // ================= API =================
+// Dwa tryby: serwer (aplikacja na komputer / VPS) albo statyczny (GitHub Pages — dane z pliku public.json,
+// liczone w przeglądarce, ustawienia i ulubione zapisane w tym urządzeniu).
+const STATIC = /github\.io$/.test(location.hostname) || new URLSearchParams(location.search).has('static');
+
+const local = {
+  data: null,
+  ctx: null,
+  settings: null,
+  patches: LS.get('patches', {}),
+  init() {
+    this.settings = Object.assign({}, window.Core.DEFAULT_SETTINGS, LS.get('settings', {}));
+  },
+  async fetchData() {
+    const r = await fetch('public.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    this.data = await r.json();
+    this.ctx = null;
+    return this.data;
+  },
+  all() {
+    return this.data.listings.map((l) => (this.patches[l.id] ? { ...l, ...this.patches[l.id] } : l));
+  },
+  context() {
+    if (!this.ctx) this.ctx = window.Core.makeContext(this.data.listings, this.data.snapshots || []);
+    return this.ctx;
+  },
+  patch(id, p) {
+    this.patches[id] = { ...(this.patches[id] || {}), ...p };
+    LS.set('patches', this.patches);
+  },
+  async handle(path, body) {
+    const meta = () => this.data?.meta || {};
+    if (path === '/api/hello') return { needPassword: false, static: true };
+    if (!this.data) await this.fetchData();
+    if (path === '/api/state') {
+      const c = this.context();
+      const all = this.all();
+      return window.Core.buildState({
+        all,
+        market: c.market,
+        ctx: c.ctx,
+        settings: this.settings,
+        extra: { deepAt: meta().deepAt || null, lastRun: meta().lastRun || null, errors: meta().errors || {}, busy: null, text: '' },
+      });
+    }
+    if (path.startsWith('/api/listing/')) {
+      const id = decodeURIComponent(path.slice(13));
+      const l = this.all().find((x) => x.id === id);
+      return l ? window.Core.annotate(l, this.context().ctx, this.settings) : null;
+    }
+    switch (path) {
+      case '/api/settings':
+        Object.assign(this.settings, body);
+        LS.set('settings', this.settings);
+        return this.settings;
+      case '/api/patch':
+        this.patch(body.id, body.patch || {});
+        return { ok: true };
+      case '/api/mark-all-viewed':
+        for (const l of this.data.listings) this.patch(l.id, { viewed: true });
+        return { ok: true };
+      case '/api/unhide-all':
+        for (const id of Object.keys(this.patches)) if (this.patches[id].hidden) this.patch(id, { hidden: false });
+        return { ok: true };
+      case '/api/clear':
+        this.patches = {};
+        LS.set('patches', {});
+        return { ok: true };
+      case '/api/scan':
+        await this.fetchData();
+        return { ok: true };
+    }
+    return {};
+  },
+};
+
 const api = {
   token: LS.get('token', ''),
   async req(path, body) {
+    if (STATIC) return local.handle(path, body);
     const opt = { headers: { 'Content-Type': 'application/json' } };
     if (this.token) opt.headers.Authorization = 'Bearer ' + this.token;
     if (body !== undefined) {
@@ -142,13 +219,34 @@ function filtered(forFavs) {
     score: (a, b) => (b.verdict?.score ?? 0) - (a.verdict?.score ?? 0),
     price: (a, b) => (a.price ?? 1e9) - (b.price ?? 1e9),
   }[ui.sort];
-  return list.sort(by);
+  list.sort(by);
+  // Vinted najpierw; OLX niżej — chyba że to perfekcyjna okazja
+  if (S.settings.vintedFirst !== false) {
+    const top = [], rest = [];
+    for (const l of list) (l.source === 'vinted' || isPerfect(l) ? top : rest).push(l);
+    list = top.concat(rest);
+  }
+  return list;
+}
+
+function isPerfect(l) {
+  return l.source === 'olx' && l.deal && l.scam?.level === 'ok' && (l.verdict?.score ?? 0) >= 85 && (l.profit ?? 0) >= Math.max(300, 2 * (S.settings.minProfit || 0));
+}
+
+// Link otwierający ogłoszenie w aplikacji Vinted / OLX (Android: intent z powrotem do strony, iPhone: uniwersalny link)
+function appLink(l) {
+  const android = /Android/i.test(navigator.userAgent);
+  if (!android) return l.url;
+  const pkg = l.source === 'vinted' ? 'fr.vinted' : 'pl.tablica';
+  const u = new URL(l.url);
+  return `intent://${u.host}${u.pathname}#Intent;scheme=https;package=${pkg};S.browser_fallback_url=${encodeURIComponent(l.url)};end`;
 }
 
 function cardHtml(l) {
   const isNew = !l.viewed && Date.now() - l.firstSeen < 3 * 3600000;
   const tl = [];
   if (isNew) tl.push('<span class="pill new">NOWE</span>');
+  if (S && isPerfect(l)) tl.push('<span class="pill gold">★ PERFEKCYJNA</span>');
   if (l.discount >= 8 && l.kind === 'resell') tl.push(`<span class="pill green">−${l.discount}%</span>`);
   if (l.kind === 'repair') tl.push(`<span class="pill blue">🔧 ${esc(l.damage?.label || 'naprawa')}</span>`);
   if (l.kind === 'faceid') tl.push('<span class="pill blue">🔧 bez Face ID</span>');
@@ -161,7 +259,7 @@ function cardHtml(l) {
   let profit = '<div class="profit none">brak wyceny rynku</div>';
   if (l.profit != null) profit = `<div class="profit ${l.profit < 0 ? 'neg' : ''}">${sgn(l.profit)} <span class="mk">na czysto</span></div>`;
   const meta = [short(l.model), st(l.storage), l.battery ? '🔋' + l.battery + '%' : '', ago(l.created)].filter(Boolean).join(' · ');
-  return `<article class="card ${l.deal ? 'isdeal' : ''} ${l.viewed ? 'viewed' : ''}" data-id="${esc(l.id)}">
+  return `<article class="card src-${l.source} ${l.deal ? 'isdeal' : ''} ${l.viewed ? 'viewed' : ''}" data-id="${esc(l.id)}">
     <div class="ph" style="background-image:url('${esc(l.photo || '')}')">
       <div class="tl">${tl.slice(0, 3).join('')}</div>
       <span class="pill src ${l.source}">${l.source === 'olx' ? 'OLX' : 'Vinted'}</span>
@@ -315,6 +413,7 @@ function renderDetail() {
       <div>
         <div class="dprice"><b>${zl(l.price)}</b><span class="pill ${l.source}">${l.source === 'olx' ? 'OLX' : 'Vinted'}</span>${l.kind === 'repair' ? '<span class="pill blue">🔧 do naprawy</span>' : l.kind === 'parts' ? '<span class="pill gray">🧩 na części</span>' : ''}</div>
         <p class="dtitle">${esc(l.title)}</p>
+        <a class="btn app-btn ${l.source}" ${DESKTOP ? 'data-act="open" href="#"' : `href="${esc(appLink(l))}" target="_blank" rel="noopener"`}>${l.source === 'vinted' ? '🟢' : '🟠'} ${DESKTOP ? 'Otwórz ogłoszenie' : 'Otwórz ogłoszenie w aplikacji'} ${l.source === 'vinted' ? 'Vinted' : 'OLX'}</a>
         <div class="cm">${esc([l.city, (l.createdApprox ? 'wykryte ' : 'dodane ') + ago(l.created) + (/^(teraz|wczoraj)$/.test(ago(l.created)) ? '' : ' temu')].filter(Boolean).join(' · '))}</div>
       </div>
       ${
@@ -392,7 +491,7 @@ async function contact(kind) {
   try {
     await navigator.clipboard.writeText(text);
   } catch {}
-  window.open(l.url, '_blank', 'noopener');
+  window.open(appLink(l), '_blank', 'noopener');
   toast('Tekst skopiowany ✓ — w ogłoszeniu kliknij „Napisz” / „Zaproponuj cenę” i wklej.', 5000);
 }
 
@@ -508,6 +607,7 @@ function renderSettings() {
     <div class="group"><h4>Okazje</h4>
       <div class="srow"><span>Budżet<small>pokazuj telefony do tej kwoty (puste = bez limitu)</small></span>${num('budget', 50)}</div>
       <div class="srow"><span>Minimalny zarobek na czysto (zł)</span>${num('minProfit', 10)}</div>
+      ${sw('vintedFirst', '🟢 Vinted na górze', 'OLX niżej — chyba że trafi się perfekcyjna okazja')}
       ${sw('showRepair', '🔧 Okazje do naprawy', 'zbity ekran, bateria, tył — z kosztem naprawy')}
       ${sw('showParts', '🧩 Okazje na części', 'iCloud, zalane, niewłączające się')}
     </div>
@@ -527,10 +627,10 @@ function renderSettings() {
       </details>
     </div>
     <div class="group"><h4>Odświeżanie</h4>
-      ${sw('autoRefresh', 'Automatyczne odświeżanie', 'nowe ogłoszenia + pełny skan rynku raz dziennie')}
-      <div class="srow"><span>Co ile minut</span>${seg('intervalMin', [[2, '2'], [5, '5'], [10, '10'], [30, '30']])}</div>
-      ${sw('notify', 'Powiadomienia o okazjach', '')}
-      <div class="srow"><span>Pełny skan rynku<small>${S.deepAt ? 'ostatnio ' + new Date(S.deepAt).toLocaleString('pl-PL') : 'jeszcze nie było'}</small></span><button class="btn" data-act="deep">📊 Skanuj</button></div>
+      ${STATIC ? `<div class="srow"><span>Skanowanie<small>automatycznie co ~15 min na serwerach GitHuba${S.lastRun ? ' · ostatnio ' + new Date(S.lastRun).toLocaleString('pl-PL') : ''}</small></span></div>` : `${sw('autoRefresh', 'Automatyczne odświeżanie', 'nowe ogłoszenia + pełny skan rynku raz dziennie')}
+      <div class="srow"><span>Co ile minut</span>${seg('intervalMin', [[2, '2'], [5, '5'], [10, '10'], [30, '30']])}</div>`}
+      ${sw('notify', 'Powiadomienia o okazjach', STATIC ? 'gdy aplikacja jest otwarta lub w tle' : '')}
+      <div class="srow"><span>Pełny skan rynku<small>${S.deepAt ? 'ostatnio ' + new Date(S.deepAt).toLocaleString('pl-PL') : 'jeszcze nie było'}${STATIC ? ' · robi się sam raz na dobę' : ''}</small></span>${STATIC ? '' : '<button class="btn" data-act="deep">📊 Skanuj</button>'}</div>
     </div>
     ${
       DESKTOP
@@ -542,10 +642,10 @@ function renderSettings() {
         : ''
     }
     <div class="group"><h4>Dane</h4>
-      <div class="srow"><span>Ogłoszeń w bazie<small>zapisuje się na bieżąco — nic nie ginie po zamknięciu</small></span><b>${S.total}</b></div>
+      <div class="srow"><span>Ogłoszeń w bazie<small>${STATIC ? 'ulubione, ukryte i ustawienia zapisują się w tym urządzeniu' : 'zapisuje się na bieżąco — nic nie ginie po zamknięciu'}</small></span><b>${S.total}</b></div>
       <div class="srow"><span>Ukryte (${S.hiddenCount})</span><button class="btn" data-act="unhide">Przywróć</button></div>
       <div class="srow"><span>Oznacz wszystko jako przejrzane</span><button class="btn" data-act="allViewed">OK</button></div>
-      <div class="srow"><span>Usuń zebrane dane</span><button class="btn danger" data-act="clear">Usuń</button></div>
+      <div class="srow"><span>${STATIC ? 'Wyczyść ulubione i ukryte' : 'Usuń zebrane dane'}</span><button class="btn danger" data-act="clear">Usuń</button></div>
       ${api.token ? '<div class="srow"><span>Wyloguj z aplikacji</span><button class="btn" data-act="appLogout">Wyloguj</button></div>' : ''}
     </div>`;
   if (DESKTOP)
@@ -580,7 +680,39 @@ function renderStatus() {
 }
 
 let es;
+let lastSeenRun = null;
+async function pollStatic() {
+  try {
+    const r = await fetch('status.json?t=' + Date.now(), { cache: 'no-store' });
+    const s = await r.json();
+    status = { lastRun: s.lastRun, errors: s.errors || {}, busy: null };
+    renderStatus();
+    if (lastSeenRun && s.lastRun !== lastSeenRun) {
+      const before = new Set((S?.listings || []).filter((l) => l.deal).map((l) => l.id));
+      await local.fetchData();
+      await load();
+      const fresh = S.listings.filter((l) => l.deal && l.scam?.level === 'ok' && !before.has(l.id) && (!ui.budget || l.price <= ui.budget)).sort((a, b) => b.profit - a.profit);
+      if (fresh.length) {
+        const d = fresh[0];
+        if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+          const n = new Notification(fresh.length > 1 ? fresh.length + ' nowe okazje' : 'Nowa okazja!', { body: d.title + '\n' + zl(d.price) + ' → ' + sgn(d.profit) + ' na czysto', icon: 'icon-192.png', tag: 'deal' });
+          n.onclick = () => {
+            window.focus();
+            openDetail(d.id);
+          };
+        } else toast('🔥 ' + d.title + ' — ' + sgn(d.profit) + ' na czysto', 5000);
+      }
+    }
+    lastSeenRun = s.lastRun;
+  } catch {}
+}
+
 function connectEvents() {
+  if (STATIC) {
+    pollStatic();
+    setInterval(pollStatic, 120000);
+    return;
+  }
   if (es) es.close();
   es = new EventSource('/api/events' + (api.token ? '?token=' + encodeURIComponent(api.token) : ''));
   es.addEventListener('status', (e) => {
@@ -661,7 +793,7 @@ async function onAct(act, el) {
     case 'close':
       return closeSheets();
     case 'open':
-      return DESKTOP ? DESKTOP.open(current.l.url) : window.open(current.l.url, '_blank', 'noopener');
+      return DESKTOP ? DESKTOP.open(current.l.url) : window.open(appLink(current.l), '_blank', 'noopener');
     case 'sendOffer':
       return contact('offer');
     case 'sendMsg':
@@ -810,7 +942,10 @@ document.addEventListener('keydown', (e) => e.key === 'Escape' && closeSheets())
 $('#btnRefresh').addEventListener('click', async () => {
   try {
     await api.post('/api/scan', { kind: 'quick' });
-    toast('Szukam nowych ogłoszeń…', 1500);
+    if (STATIC) {
+      await load();
+      toast('Masz najświeższe dane — serwer skanuje OLX i Vinted co ~15 min', 2500);
+    } else toast('Szukam nowych ogłoszeń…', 1500);
   } catch {}
 });
 $('#btnFilters').addEventListener('click', () => {
@@ -908,6 +1043,7 @@ $('#loginForm').addEventListener('submit', async (e) => {
 
 // ================= start =================
 (async function start() {
+  if (STATIC) local.init();
   setView(ui.view);
   renderAll(); // natychmiast z pamięci
   try {

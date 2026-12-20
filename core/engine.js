@@ -2,8 +2,9 @@
 const { EventEmitter } = require('events');
 const { Store } = require('./store');
 const { scanOlx, checkOlx, scanVinted, vintedDetails } = require('./sources');
-const { computeMarket, computeParts, computeDemand, annotate, isEligible, MODEL_ORDER } = require('./stats');
+const { annotate, isEligible } = require('./stats');
 const { MODELS } = require('./parse');
+const { makeContext, buildState, light } = require('./view');
 
 const DAY = 86400000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -11,8 +12,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // zapytania dla pełnego skanu rynku (każdy model osobno)
 const DEEP_QUERIES = MODELS.map((m) => m.toLowerCase().replace('iphone se 2020', 'iphone se 2020').replace(' mini', ' mini'));
 
-// pola wysyłane do listy (bez ciężkich opisów)
-const LIGHT_DROP = ['description', 'priceHistory', 'photos', 'offerWhy'];
 
 class Engine extends EventEmitter {
   constructor({ dataDir, drivers }) {
@@ -37,13 +36,9 @@ class Engine extends EventEmitter {
   }
 
   recompute() {
-    const all = this.store.all();
-    this.market = computeMarket(all, this.store.data.snapshots);
-    this.ctx = {
-      marketByKey: new Map(this.market.map((m) => [m.key, m])),
-      partsByModel: computeParts(all),
-      demandByModel: computeDemand(all),
-    };
+    const r = makeContext(this.store.all(), this.store.data.snapshots);
+    this.market = r.market;
+    this.ctx = r.ctx;
   }
 
   annotate(l) {
@@ -208,33 +203,17 @@ class Engine extends EventEmitter {
   }
 
   light(a) {
-    const o = { ...a };
-    for (const k of LIGHT_DROP) delete o[k];
-    if (o.verdict) o.verdict = { score: o.verdict.score, headline: o.verdict.headline };
-    if (o.scam) o.scam = { level: o.scam.level, score: o.scam.score };
-    return o;
+    return light(a);
   }
 
   state() {
-    const all = this.store.all();
-    const listings = this.store
-      .allSince(21 * DAY)
-      .filter((l) => !l.hidden || l.favorite)
-      .map((l) => this.light(this.annotate(l)));
-    const models = [...new Set(all.map((l) => l.model).filter((m) => m && !/1\. gen/.test(m)))]
-      .filter((m) => MODELS.includes(m))
-      .sort((a, b) => MODEL_ORDER(b) - MODEL_ORDER(a));
-    return {
-      listings,
+    return buildState({
+      all: this.store.all(),
       market: this.market,
-      demand: [...this.ctx.demandByModel.values()],
-      models,
+      ctx: this.ctx,
       settings: this.settings,
-      hiddenCount: all.filter((l) => l.hidden).length,
-      total: all.length,
-      deepAt: this.store.data.meta.deepAt || null,
-      ...this.statusPayload(),
-    };
+      extra: { deepAt: this.store.data.meta.deepAt || null, ...this.statusPayload() },
+    });
   }
 
   detail(id) {

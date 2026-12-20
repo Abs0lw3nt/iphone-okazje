@@ -1,0 +1,79 @@
+name: Skan OLX + Vinted
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: 'quick / deep (puste = automatycznie)'
+        required: false
+        default: ''
+  push:
+    branches: [main]
+    paths: ['web/**', 'core/**', 'tools/**', '.github/workflows/scan.yml']
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Zależności
+        run: npm ci --omit=dev --no-audit --no-fund
+
+      - name: Przywróć bazę
+        uses: actions/cache/restore@v4
+        with:
+          path: .data/data.json
+          key: data-${{ github.run_id }}
+          restore-keys: data-
+
+      - name: Skanuj
+        env:
+          DATA_DIR: .data
+          PAGES_URL: https://abs0lw3nt.github.io/iphone-okazje/
+          SCAN_KIND: ${{ github.event.inputs.kind }}
+        run: |
+          export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || true)"
+          node tools/ci-scan.js
+
+      - name: Zapisz bazę
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .data/data.json
+          key: data-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Zbuduj stronę
+        run: |
+          node tools/build-web.js
+          mkdir -p _site
+          cp -r web/. _site/
+          cp .data/public.json .data/status.json _site/
+          touch _site/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4

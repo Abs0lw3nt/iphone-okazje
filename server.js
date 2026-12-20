@@ -168,7 +168,7 @@ function createServer({ engine, password = '', staticDir = path.join(__dirname, 
 }
 
 const NUM = ['intervalMin', 'olxPages', 'vintedPages', 'minProfit', 'budget', 'keepDays', 'vintedBuyerPct', 'vintedBuyerFixed', 'olxBuyerPct', 'olxBuyerFixed', 'buyShipping', 'sellFeePct', 'sellFeeFixed', 'packaging', 'repairFactor'];
-const BOOL = ['autoRefresh', 'showRepair', 'showParts', 'notify'];
+const BOOL = ['autoRefresh', 'showRepair', 'showParts', 'notify', 'vintedFirst'];
 function sanitizeSettings(b) {
   const o = {};
   for (const k of NUM) if (k in b) o[k] = b[k] === null || b[k] === '' ? null : Math.max(0, Number(b[k]) || 0);

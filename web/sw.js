@@ -1,6 +1,6 @@
 // Service worker: aplikacja otwiera się od razu (także bez internetu), dane z serwera odświeżają się w tle.
-const CACHE = 'okazje-v3';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'okazje-v4';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'core.bundle.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
@@ -9,7 +9,7 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (url.origin !== location.origin || url.pathname.startsWith('/api/') || e.request.method !== 'GET') return;
+  if (url.origin !== location.origin || url.pathname.startsWith('/api/') || /(public|status)\.json$/.test(url.pathname) || e.request.method !== 'GET') return;
   // stale-while-revalidate dla plików aplikacji
   e.respondWith(
     caches.open(CACHE).then(async (c) => {

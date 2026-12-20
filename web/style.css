@@ -306,3 +306,18 @@ details.adv summary::-webkit-details-marker { display: none; }
 }
 @media (hover: none) { .card:hover { transform: none; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ---- kolory serwisów: Vinted (turkus) vs OLX (pomarańcz) ---- */
+:root { --vinted: #09b1ba; --olx: #ff8a3d; }
+.card.src-vinted { border-color: #0b5f63; background: linear-gradient(180deg, #0f1f22, var(--s1) 40%); }
+.card.src-olx { border-color: #4a3220; background: linear-gradient(180deg, #1f1610, var(--s1) 40%); }
+.card.src-vinted::before, .card.src-olx::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; z-index: 2; }
+.card.src-vinted::before { background: var(--vinted); }
+.card.src-olx::before { background: var(--olx); }
+.card.src-vinted.isdeal { box-shadow: 0 0 0 1px #0b5f63 inset; }
+.pill.vinted { background: var(--vinted); color: #00292b; }
+.pill.olx { background: var(--olx); color: #2a1300; }
+.pill.gold { background: linear-gradient(135deg, #ffd54f, #ffb300); color: #2a1d00; }
+.app-btn { width: 100%; margin: 10px 0 6px; text-decoration: none; font-size: 15px; }
+.app-btn.vinted { background: var(--vinted); color: #00292b; border-color: transparent; }
+.app-btn.olx { background: var(--olx); color: #2a1300; border-color: transparent; }

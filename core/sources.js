@@ -86,7 +86,7 @@ async function scanOlx(driver, { query = '', pages = 3 } = {}) {
 
 // Czy ogłoszenie OLX nadal wisi? (do licznika popytu i ukrywania sprzedanych)
 async function checkOlx(driver, id) {
-  const data = await olxGet(driver, `https://www.olx.pl/api/v1/offers/${String(id).replace('olx:', '')}/`);
+  const data = await olxGet(driver, `https://www.olx.pl/api/v2/offers/${String(id).replace('olx:', '')}/`);
   if (data.gone) return { gone: true };
   const o = data.data;
   if (!o || (o.status && o.status !== 'active')) return { gone: true };
